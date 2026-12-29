@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AJ.AR</title>
+<meta name="claude:search" content="AJ.AR is a pink personal life planner in Russian. A person adds tasks, goals with steps, habits and notes by life area, and views a calendar. Data is saved in the browser.">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Manrope:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fff8f9;--card:#fff;--ink:#4a1731;--mute:#94667c;--rose:#c92a6a;--blush:#fbdce7;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#241019;--card:#351826;--ink:#ffe8f0;--mute:#d3a3b9;--rose:#ff78ac;--blush:#57263d;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#241019;--card:#351826;--ink:#ffe8f0;--mute:#d3a3b9;--rose:#ff78ac;--blush:#57263d;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Manrope,system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px 16px 96px}
+h1,h2{font-family:'Cormorant Garamond',Georgia,serif;margin:0 0 8px}
+h1{font-size:34px}h2{font-size:24px;margin-top:22px}
+.hero{background:var(--blush);border-radius:120px 120px 24px 24px;text-align:center;padding:28px 16px 20px}
+.pct{font:600 56px 'Cormorant Garamond',Georgia,serif;color:var(--rose)}
+.bar{height:6px;background:var(--card);border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--rose)}
+.row{display:flex;gap:10px;align-items:center;background:var(--card);border-radius:16px;padding:10px 12px;margin-bottom:8px}
+.row span{flex:1;overflow-wrap:anywhere}.done span{text-decoration:line-through;color:var(--mute)}
+small,.mute{color:var(--mute)}
+button,input,textarea{font:inherit;color:var(--ink);border:1px solid var(--blush);background:var(--card);border-radius:12px;padding:8px 12px;min-width:0}
+button.p{background:var(--rose);border-color:var(--rose);color:var(--bg);font-weight:600}
+.ck{width:30px;height:30px;padding:0;border-radius:50%;border:2px solid var(--rose);color:var(--rose)}
+.x{border:0;color:var(--mute);background:none;padding:4px 6px}
+.add{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.add input[type=text]{flex:1 1 180px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.grid button{padding:16px 8px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.cal button{padding:8px 0}
+.cal .has{background:var(--blush)}.cal .sel{border:2px solid var(--rose)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:space-around;background:var(--card);padding:8px 4px calc(8px + env(safe-area-inset-bottom,0px))}
+nav button{border:0;font-size:13px}nav .on{background:var(--blush)}
+textarea{width:100%;height:90px}
+</style>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+<main id="m"></main><nav id="n"></nav>
+<script>
+const KEY='ajar-v1',$=id=>document.getElementById(id);
+let S={name:'',tasks:[],goals:[],habits:[],notes:[]},tab='home',area=null,arm='',msg='';
+try{S={...S,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch(e){msg='Не удалось прочитать сохранённые данные.'}
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+let today=iso(new Date()),sel=today,mon=new Date();mon.setDate(1);
+const AREAS=['🌿 Здоровье','🌸 Красота','👨‍👩‍👧 Семья и духовность','💗 Финансы','🎬 Блог и карьера','📚 Развитие'];
+const Q=['Маленький шаг сегодня тоже движение.','Твой путь, твой темп.','Начать заново можно в любой день.','Отдых тоже часть плана.'];
+const e=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));msg=''}catch(x){msg='Изменения не сохранились. Сделай копию данных.'}}
+const del=(l,id)=>`<button class="x" data-a="del" data-l="${l}" data-id="${id}" aria-label="Удалить">${arm==id?'Удалить?':'✕'}</button>`;
+const item=(l,o,done,extra='')=>`<div class="row ${done?'done':''}"><button class="ck" data-a="ck" data-l="${l}" data-id="${o.id}" aria-label="Отметить">${done?'✓':''}</button><span>${e(o.t)}${extra}</span>${del(l,o.id)}</div>`;
+const form=(k,ph,more='')=>`<div class="add"><input type="text" id="i-${k}" placeholder="${ph}">${more}<button class="p" data-a="add" data-k="${k}">Добавить</button></div>`;
+const none=t=>`<p class="mute">${t}</p>`;
+const tasks=d=>S.tasks.filter(t=>t.d==d).sort((a,b)=>(a.h||'99').localeCompare(b.h||'99')).map(t=>item('tasks',t,t.done,t.h?` <small>${t.h}</small>`:'')).join('')||none('Задач нет. Добавь первую.');
+function streak(h){let d=new Date(),n=0;if(!h.days.includes(iso(d)))d.setDate(d.getDate()-1);while(h.days.includes(iso(d))){n++;d.setDate(d.getDate()-1)}return n}
+const habits=()=>S.habits.map(h=>item('habits',h,h.days.includes(today),`<br><small>Дней подряд: ${streak(h)}</small>`)).join('')||none('Привычек пока нет.');
+const goals=()=>S.goals.map(g=>{const n=g.steps.filter(s=>s.done).length;return `<div class="row"><span><b>${e(g.t)}</b><br><small>${g.d?'Срок: '+g.d.split('-').reverse().join('.'):'Без срока'}. ${g.steps.length?`Шаги: ${n} из ${g.steps.length}`:'Добавь шаги, чтобы видеть прогресс'}</small></span>${del('goals',g.id)}</div>${g.steps.map(s=>item('step:'+g.id,s,s.done)).join('')}${tab=='goals'?form('step:'+g.id,'Новый шаг'):''}`}).join('')||none('Целей пока нет.');
+const taskForm=()=>form('task','Новая задача','<input type="time" id="time" aria-label="Время">');
+function view(){
+const now=new Date();
+if(tab=='home'){const list=[...S.tasks.filter(t=>t.d==today).map(t=>t.done),...S.habits.map(h=>h.days.includes(today))],p=list.length?Math.round(list.filter(Boolean).length/list.length*100):null;
+return `<div class="hero"><h1>${S.name?'Привет, '+e(S.name):'Привет!'}</h1><div>${now.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'})}</div><div class="pct">${p==null?'✿':p+'%'}</div>${p==null?'<small>Добавь задачу или привычку</small>':`<div class="bar"><i style="width:${p}%"></i></div>`}<p><i>${Q[now.getDate()%Q.length]}</i></p></div>
+<h2>Задачи на сегодня</h2>${tasks(today)}${taskForm()}<h2>Привычки</h2>${habits()}<h2>Главные цели</h2>${goals()}<h2>Разделы жизни</h2><div class="grid">${AREAS.map((a,i)=>`<button data-a="area" data-i="${i}">${a}</button>`).join('')}</div>
+<h2>Настройки</h2>${form('name','Как тебя зовут?')}<textarea id="backup" aria-label="Резервная копия" placeholder="Здесь появится копия данных. Или вставь свою, чтобы восстановить."></textarea><div class="add"><button data-a="export">Создать копию</button><button data-a="import">Восстановить</button></div>`}
+if(tab=='goals')return `<h1>Цели</h1>${goals()}<h2>Новая цель</h2>${form('goal','Чего ты хочешь достичь?','<input type="date" id="date" aria-label="Срок">')}`;
+if(tab=='habits')return `<h1>Привычки</h1>${habits()}${form('habit','Новая привычка')}`;
+if(tab=='cal'){const y=mon.getFullYear(),m=mon.getMonth(),off=(mon.getDay()+6)%7,len=new Date(y,m+1,0).getDate();let c=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(x=>`<small>${x}</small>`).join('')+'<i></i>'.repeat(off);
+for(let i=1;i<=len;i++){const d=iso(new Date(y,m,i));c+=`<button class="${S.tasks.some(t=>t.d==d)?'has':''} ${d==sel?'sel':''}" data-a="day" data-d="${d}">${i}</button>`}
+return `<h1>${mon.toLocaleDateString('ru-RU',{month:'long',year:'numeric'})}</h1><div class="add"><button data-a="mon" data-i="-1">Назад</button><button data-a="mon" data-i="1">Вперёд</button></div><div class="cal">${c}</div><h2>${sel.split('-').reverse().join('.')}</h2>${tasks(sel)}${taskForm()}`}
+if(area==null)return `<h1>Разделы</h1><div class="grid">${AREAS.map((a,i)=>`<button data-a="area" data-i="${i}">${a}</button>`).join('')}</div>`;
+return `<h1>${AREAS[area]}</h1>${S.notes.filter(n=>n.a==area).map(n=>`<div class="row"><span>${e(n.t)}</span>${del('notes',n.id)}</div>`).join('')||none('Здесь будут твои записи и планы.')}${form('note','Новая запись')}`}
+function render(){today=iso(new Date());$('m').innerHTML=(msg?`<p role="alert">${msg}</p>`:'')+view();
+$('n').innerHTML=[['home','Главная'],['cal','Календарь'],['goals','Цели'],['habits','Привычки'],['areas','Разделы']].map(([k,t])=>`<button class="${k==tab?'on':''}" data-a="tab" data-k="${k}">${t}</button>`).join('')}
+const listOf=l=>l.startsWith('step:')?S.goals.find(g=>g.id==l.slice(5)).steps:S[l];
+document.addEventListener('click',ev=>{const b=ev.target.closest('[data-a]');if(!b)return;const{a,k,l,id,i,d}=b.dataset;
+if(a!='del')arm='';
+if(a=='tab'){tab=k;area=null;sel=today;scrollTo(0,0)}
+if(a=='area'){tab='areas';area=+i;scrollTo(0,0)}
+if(a=='day')sel=d;
+if(a=='mon')mon.setMonth(mon.getMonth()+ +i);
+if(a=='ck'){const o=listOf(l).find(x=>x.id==id);if(l=='habits')o.days=o.days.includes(today)?o.days.filter(x=>x!=today):[...o.days,today];else o.done=!o.done;save()}
+if(a=='del'){if(arm!=id)arm=id;else{const arr=listOf(l);arr.splice(arr.findIndex(x=>x.id==id),1);arm='';save()}}
+if(a=='add'){const v=$('i-'+k).value.trim();if(!v)return;const o={id:uid(),t:v};
+if(k=='name')S.name=v;else if(k=='task')S.tasks.push({...o,d:tab=='cal'?sel:today,h:$('time').value});else if(k=='goal')S.goals.push({...o,d:$('date').value,steps:[]});else if(k=='habit')S.habits.push({...o,days:[]});else if(k=='note')S.notes.push({...o,a:area});else listOf(k).push(o);save()}
+if(a=='export'){const t=$('backup');t.value=JSON.stringify(S);t.select();return}
+if(a=='import'){try{const x=JSON.parse($('backup').value);if(!['tasks','goals','habits','notes'].every(q=>Array.isArray(x[q])))throw 0;S=x;save()}catch(q){msg='Это не копия AJ.AR. Вставь текст копии целиком.';scrollTo(0,0)}}
+render()});
+render();
+window.Telegram?.WebApp?.ready();window.Telegram?.WebApp?.expand();
+</script>
+</body>
+</html>
